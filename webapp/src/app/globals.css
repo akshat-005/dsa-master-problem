@@ -1,0 +1,22 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root { color-scheme: light; }
+html, body { height: 100%; }
+body {
+  background: #f7f6f3;
+  color: #12141c;
+  font-feature-settings: "cv02", "cv03", "cv04";
+}
+/* thin, quiet scrollbars for the dense table */
+* { scrollbar-width: thin; scrollbar-color: #cfccc6 transparent; }
+*::-webkit-scrollbar { height: 10px; width: 10px; }
+*::-webkit-scrollbar-thumb { background: #cfccc6; border-radius: 6px; }
+
+.mono { font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 2px solid #4f46e5; outline-offset: 1px; border-radius: 4px; }
+
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
