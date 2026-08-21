@@ -18,21 +18,36 @@ export default function Home() {
   const { data: session, status } = useSession();
   const authed = !!session?.user?.id;
   const store = useStore();
-  const [hydrated, setHydrated] = useState(false);
+  const loaded = useStore((s) => s.loaded);
+  // Show the table immediately with empty progress. Real progress and custom
+  // lists stream in from the API in the background — a memoized row-level
+  // update, so we don't wait for a network round-trip before painting.
+  // Also: skip the fetch entirely if the Zustand store is already hydrated
+  // from a previous page visit in this session.
+  const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
     if (status === "loading") return;
+    if (!authed) {
+      if (!loaded) store.hydrate([], []);
+      return;
+    }
+    if (loaded) return; // already hydrated in this session — don't re-fetch
+    let cancelled = false;
+    setSyncing(true);
     (async () => {
-      if (authed) {
+      try {
         const [p, l] = await Promise.all([api.fetchProgress(), api.fetchCustomLists()]);
-        store.hydrate(p, l);
-      } else {
-        store.hydrate([], []);
+        if (!cancelled) store.hydrate(p, l);
+      } finally {
+        if (!cancelled) setSyncing(false);
       }
-      setHydrated(true);
     })();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, authed]);
+  }, [status, authed, loaded]);
 
   const filterInput = {
     search: store.search,
@@ -67,9 +82,14 @@ export default function Home() {
             {catalog.problems.length} problems across {catalog.lists.length} curated sets. Filter, combine, and track.
           </p>
         </div>
-        {!authed && status !== "loading" && (
-          <p className="text-xs text-ink-faint">Progress saves locally until you sign in.</p>
-        )}
+        <div className="flex flex-col items-end gap-1">
+          {!authed && status !== "loading" && (
+            <p className="text-xs text-ink-faint">Progress saves locally until you sign in.</p>
+          )}
+          {syncing && (
+            <p className="text-xs text-ink-faint animate-pulse">Syncing progress…</p>
+          )}
+        </div>
       </div>
 
       <Sidebar catalog={catalog} authed={authed} />
@@ -78,11 +98,7 @@ export default function Home() {
         {store.activeSets.some((k) => k.startsWith("custom:")) && authed && (
           <AddToListButton catalog={catalog} rows={rows} />
         )}
-        {hydrated ? (
-          <ProblemTable rows={rows} authed={authed} listNames={listNames} catalog={catalog} />
-        ) : (
-          <div className="text-sm text-ink-faint py-8 text-center">Loading your progress…</div>
-        )}
+        <ProblemTable rows={rows} authed={authed} listNames={listNames} catalog={catalog} />
       </div>
     </div>
   );

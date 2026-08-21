@@ -19,21 +19,31 @@ export default function Dashboard() {
   const progress = useStore((s) => s.progress);
   const hydrate = useStore((s) => s.hydrate);
   const customLists = useStore((s) => s.customLists);
-  const [ready, setReady] = useState(false);
+  const loaded = useStore((s) => s.loaded);
+  const [syncing, setSyncing] = useState(false);
 
   useEffect(() => {
     if (status === "loading") return;
+    if (!authed) {
+      if (!loaded) hydrate([], []);
+      return;
+    }
+    if (loaded) return; // already hydrated in this session
+    let cancelled = false;
+    setSyncing(true);
     (async () => {
-      if (authed) {
+      try {
         const [p, l] = await Promise.all([api.fetchProgress(), api.fetchCustomLists()]);
-        hydrate(p, l);
-      } else {
-        hydrate([], []);
+        if (!cancelled) hydrate(p, l);
+      } finally {
+        if (!cancelled) setSyncing(false);
       }
-      setReady(true);
     })();
+    return () => {
+      cancelled = true;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [status, authed]);
+  }, [status, authed, loaded]);
 
   const rows = catalog.lists.map((l) => {
     const slugs = new Set(l.slugs);
@@ -139,7 +149,7 @@ export default function Dashboard() {
         </table>
       </div>
 
-      {!ready && <p className="text-sm text-ink-faint">Loading…</p>}
+      {syncing && <p className="text-xs text-ink-faint animate-pulse">Syncing progress…</p>}
     </div>
   );
 }

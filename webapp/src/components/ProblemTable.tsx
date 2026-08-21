@@ -980,7 +980,7 @@ export default function ProblemTable({
               <>
                 <tr
                   key={p.slug}
-                  className="border-b border-paper-line/60 odd:bg-transparent even:bg-black/[0.015] hover:bg-signal-soft/40 transition-colors"
+                  className="cv-row border-b border-paper-line/60 odd:bg-transparent even:bg-black/[0.015] hover:bg-signal-soft/40 transition-colors"
                 >
                   <td className="py-2.5 pl-4 pr-1 align-middle w-8">
                     <button

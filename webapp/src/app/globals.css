@@ -15,6 +15,13 @@ body {
 *::-webkit-scrollbar-thumb { background: #cfccc6; border-radius: 6px; }
 
 .mono { font-variant-numeric: tabular-nums; }
+
+/* Skip layout + paint for rows that scroll off-screen. Massive perf win
+ * for the 367-row problem table without touching any per-row logic. */
+.cv-row {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 52px;
+}
 :focus-visible { outline: 2px solid #4f46e5; outline-offset: 1px; border-radius: 4px; }
 
 @media (prefers-reduced-motion: reduce) {
