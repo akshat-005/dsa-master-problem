@@ -4,6 +4,7 @@ import type { Catalog, CustomList, Problem, ProgressPatch, Status } from "@/lib/
 import { STATUSES } from "@/lib/types";
 import { useStore } from "@/lib/store";
 import { saveProgress, addItem, removeItem } from "@/lib/api";
+import { companyColor, companyLogoUrl, sortByPopularity } from "@/lib/companies";
 
 const diffClass: Record<string, string> = {
   Easy: "text-easy bg-easy-bg",
@@ -37,18 +38,25 @@ function HeaderFilter({
   colSpan,
   className = "",
   labelOf,
+  searchable = false,
+  widthClass = "w-56",
+  renderOption,
 }: {
   label: string;
   options: string[];
   selected: Set<string>;
   onToggle: (v: string) => void;
   onClear?: () => void;
-  align?: "left" | "center";
+  align?: "left" | "center" | "right";
   colSpan?: number;
   className?: string;
   labelOf?: (v: string) => string;
+  searchable?: boolean;
+  widthClass?: string;
+  renderOption?: (v: string) => React.ReactNode;
 }) {
   const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
   const ref = useRef<HTMLDetailsElement | null>(null);
 
   // Outside-click closes this popover; a click on any other [data-header-filter]
@@ -118,23 +126,56 @@ function HeaderFilter({
           </span>
         </summary>
         <div
-          className={`absolute z-30 mt-1 max-h-72 w-56 overflow-auto rounded-lg border border-paper-line bg-paper-card p-1 shadow-lg normal-case ${
-            align === "center" ? "left-1/2 -translate-x-1/2" : "left-0"
+          className={`absolute z-30 mt-1 max-h-80 ${widthClass} rounded-lg border border-paper-line bg-paper-card p-1 shadow-lg normal-case flex flex-col ${
+            align === "center" ? "left-1/2 -translate-x-1/2" : align === "right" ? "right-0" : "left-0"
           }`}
           onClick={(e) => e.stopPropagation()}
         >
-          {options.length === 0 && (
-            <div className="px-2 py-1.5 text-xs text-ink-faint">No options</div>
+          {searchable && (
+            <input
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              placeholder="Type to filter…"
+              className="mx-1 mt-1 mb-1 px-2 py-1 rounded border border-paper-line bg-paper text-sm focus:outline-none focus:ring-1 focus:ring-signal/40"
+              autoFocus
+            />
           )}
-          {options.map((o) => (
-            <label
-              key={o}
-              className="flex items-center gap-2 px-2 py-1 rounded hover:bg-black/5 cursor-pointer text-sm text-ink"
-            >
-              <input type="checkbox" checked={selected.has(o)} onChange={() => onToggle(o)} />
-              <span className="truncate">{(labelOf ? labelOf(o) : o) || "—"}</span>
-            </label>
-          ))}
+          <div className="overflow-auto flex-1">
+            {options.length === 0 && (
+              <div className="px-2 py-1.5 text-xs text-ink-faint">No options</div>
+            )}
+            {(() => {
+              const q = query.trim().toLowerCase();
+              const filtered = q ? options.filter((o) => o.toLowerCase().includes(q)) : options;
+              // Cap unbounded lists for scroll perf; searching narrows quickly anyway.
+              const capped = filtered.slice(0, 500);
+              return (
+                <>
+                  {capped.map((o) => (
+                    <label
+                      key={o}
+                      className="flex items-center gap-2 px-2 py-1 rounded hover:bg-black/5 cursor-pointer text-sm text-ink"
+                    >
+                      <input type="checkbox" checked={selected.has(o)} onChange={() => onToggle(o)} />
+                      {renderOption ? (
+                        renderOption(o)
+                      ) : (
+                        <span className="truncate">{(labelOf ? labelOf(o) : o) || "—"}</span>
+                      )}
+                    </label>
+                  ))}
+                  {filtered.length > capped.length && (
+                    <div className="px-2 py-1 text-[11px] text-ink-faint">
+                      Showing {capped.length} of {filtered.length}. Refine your search.
+                    </div>
+                  )}
+                  {filtered.length === 0 && (
+                    <div className="px-2 py-1.5 text-xs text-ink-faint">No matches</div>
+                  )}
+                </>
+              );
+            })()}
+          </div>
           {selected.size > 0 && onClear && (
             <button
               onClick={() => {
@@ -262,6 +303,150 @@ function RowListMenu({
   );
 }
 
+/** Compact company logo, with a letter-fallback if we don't have a domain. */
+function CompanyLogo({ name, size = 20 }: { name: string; size?: number }) {
+  const [failed, setFailed] = useState(false);
+  const url = companyLogoUrl(name);
+  const px = `${size}px`;
+  if (!url || failed) {
+    return (
+      <span
+        title={name}
+        aria-label={name}
+        className="inline-flex items-center justify-center rounded-md text-white font-semibold shrink-0"
+        style={{ width: px, height: px, fontSize: size * 0.5, background: companyColor(name) }}
+      >
+        {name.trim().charAt(0).toUpperCase()}
+      </span>
+    );
+  }
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={url}
+      alt={name}
+      title={name}
+      width={size}
+      height={size}
+      loading="lazy"
+      onError={() => setFailed(true)}
+      className="inline-block rounded-md bg-white shrink-0"
+      style={{ width: px, height: px }}
+    />
+  );
+}
+
+/** Row-level companies cell.
+ *  - When the user has a Companies filter active, only shows the intersection
+ *    of this row's companies with the filter (no "+N" — user picked them).
+ *  - Otherwise, ranks by popularity and shows the top N as logos, plus a
+ *    "+M" pill that opens a searchable popover of the full list. */
+function RowCompanies({ companies, selected }: { companies: string[]; selected: Set<string> }) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const ref = useRef<HTMLDetailsElement | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onDocMouseDown = (e: MouseEvent) => {
+      const el = ref.current;
+      if (!el) return;
+      if (!el.contains(e.target as Node)) {
+        setOpen(false);
+        if (el.open) el.open = false;
+      }
+    };
+    document.addEventListener("mousedown", onDocMouseDown);
+    return () => document.removeEventListener("mousedown", onDocMouseDown);
+  }, [open]);
+
+  if (!companies || companies.length === 0) {
+    return <span className="text-[11px] text-ink-faint">—</span>;
+  }
+
+  const ranked = sortByPopularity(companies);
+
+  // Filter-locked view: show only the companies the user actually filtered on.
+  if (selected.size > 0) {
+    const intersect = ranked.filter((c) => selected.has(c));
+    if (intersect.length === 0) {
+      // Shouldn't hit — the row wouldn't have passed the filter — but be safe.
+      return <span className="text-[11px] text-ink-faint">—</span>;
+    }
+    return (
+      <div className="flex flex-wrap items-center gap-1 max-w-[220px]">
+        {intersect.map((c) => (
+          <CompanyLogo key={c} name={c} />
+        ))}
+      </div>
+    );
+  }
+
+  const PREVIEW = 6;
+  const preview = ranked.slice(0, PREVIEW);
+  const rest = ranked.length - preview.length;
+  const q = query.trim().toLowerCase();
+  const inPopover = q ? ranked.filter((c) => c.toLowerCase().includes(q)) : ranked;
+
+  return (
+    <details
+      ref={ref}
+      open={open}
+      onToggle={(e) => setOpen((e.currentTarget as HTMLDetailsElement).open)}
+      className="relative inline-block align-middle"
+    >
+      <summary
+        title={`Asked at ${companies.length} companies — click for full list`}
+        className="list-none cursor-pointer select-none"
+      >
+        <div className="flex flex-wrap items-center gap-1 max-w-[220px]">
+          {preview.map((c) => (
+            <CompanyLogo key={c} name={c} />
+          ))}
+          {rest > 0 && (
+            <span className="px-1.5 py-0.5 rounded-md bg-signal-soft text-[11px] text-signal font-semibold whitespace-nowrap hover:bg-signal/20 leading-5">
+              +{rest}
+            </span>
+          )}
+        </div>
+      </summary>
+      <div
+        className="absolute z-30 right-0 mt-1 w-72 max-h-80 rounded-lg border border-paper-line bg-paper-card p-2 shadow-lg flex flex-col"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center justify-between mb-1.5">
+          <span className="text-xs font-medium text-ink-soft">
+            {companies.length} compan{companies.length === 1 ? "y" : "ies"}
+          </span>
+          <span className="text-[10px] text-ink-faint">ranked by popularity</span>
+        </div>
+        <input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Filter…"
+          className="mb-1.5 px-2 py-1 rounded border border-paper-line bg-paper text-xs focus:outline-none focus:ring-1 focus:ring-signal/40"
+        />
+        <div className="overflow-auto flex-1">
+          {inPopover.length === 0 && (
+            <span className="text-xs text-ink-faint px-1">No matches</span>
+          )}
+          <div className="flex flex-wrap gap-1.5">
+            {inPopover.map((c) => (
+              <span
+                key={c}
+                className="inline-flex items-center gap-1.5 px-1.5 py-0.5 rounded-md bg-black/5 text-[11px] text-ink-soft"
+              >
+                <CompanyLogo name={c} size={14} />
+                <span className="whitespace-nowrap">{c}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+    </details>
+  );
+}
+
 export default function ProblemTable({
   rows,
   authed,
@@ -286,6 +471,7 @@ export default function ProblemTable({
   const topics = useStore((s) => s.topics);
   const statuses = useStore((s) => s.statuses);
   const listCounts = useStore((s) => s.listCounts);
+  const companies = useStore((s) => s.companies);
   const toggleIn = useStore((s) => s.toggleIn);
   const clearIn = useStore((s) => s.clearIn);
   const activeSets = useStore((s) => s.activeSets);
@@ -306,6 +492,10 @@ export default function ProblemTable({
     return opts;
   }, [catalog]);
   const activeSetKeys = useMemo(() => new Set(activeSets), [activeSets]);
+  const companyOptions = useMemo(
+    () => sortByPopularity(catalog.facets.companies ?? []),
+    [catalog]
+  );
 
   async function persist(patch: ProgressPatch) {
     applyPatch(patch); // optimistic
@@ -330,7 +520,8 @@ export default function ProblemTable({
   );
 
   // Column count is used by full-width rows (notes editor + empty state).
-  const colCount = blind ? 12 : 14;
+  // +1 for the new Companies column.
+  const colCount = blind ? 13 : 15;
 
   return (
     <div className="overflow-x-auto rounded-lg border border-paper-line bg-paper-card">
@@ -398,6 +589,22 @@ export default function ProblemTable({
                 setActiveSets([...preserved, ...catalogKeys]);
               }}
               onClear={() => setActiveSets(activeSets.filter((k) => k.startsWith("custom:")))}
+            />
+            <HeaderFilter
+              label="Companies"
+              options={companyOptions}
+              selected={companies}
+              onToggle={(v) => toggleIn("companies", v)}
+              onClear={() => clearIn("companies")}
+              searchable
+              widthClass="w-72"
+              align="right"
+              renderOption={(c) => (
+                <span className="inline-flex items-center gap-2 min-w-0">
+                  <CompanyLogo name={c} size={16} />
+                  <span className="truncate">{c}</span>
+                </span>
+              )}
             />
             <th className="py-2.5 px-2 font-medium">Notes</th>
           </tr>
@@ -495,6 +702,9 @@ export default function ProblemTable({
                         onChange={setCustomLists}
                       />
                     </div>
+                  </td>
+                  <td className="py-1.5 px-2">
+                    <RowCompanies companies={p.companies} selected={companies} />
                   </td>
                   <td className="py-1.5 px-2">
                     <button

@@ -8,6 +8,7 @@ export interface Problem {
   topic: string;
   pattern: string;
   lists: string[]; // built-in list keys this problem belongs to
+  companies: string[]; // companies that have asked this problem (from liquidslr/leetcode-company-wise-problems)
 }
 
 export interface ListMeta {
@@ -20,7 +21,7 @@ export interface ListMeta {
 export interface Catalog {
   lists: ListMeta[];
   problems: Problem[];
-  facets: { difficulties: string[]; patterns: string[]; topics: string[] };
+  facets: { difficulties: string[]; patterns: string[]; topics: string[]; companies: string[] };
   version: number;
   generatedAt: string;
 }

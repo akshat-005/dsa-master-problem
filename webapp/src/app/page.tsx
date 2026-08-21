@@ -41,6 +41,7 @@ export default function Home() {
     topics: store.topics,
     statuses: store.statuses,
     listCounts: store.listCounts,
+    companies: store.companies,
     priorityOnly: store.priorityOnly,
     activeSets: store.activeSets,
     combine: store.combine,
@@ -52,7 +53,7 @@ export default function Home() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       store.progress, store.customLists,
-      store.search, store.difficulties, store.patterns, store.topics, store.statuses, store.listCounts,
+      store.search, store.difficulties, store.patterns, store.topics, store.statuses, store.listCounts, store.companies,
       store.priorityOnly, store.activeSets, store.combine, store.shuffleSeed, store.sortBy,
     ]
   );

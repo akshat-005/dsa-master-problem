@@ -12,6 +12,7 @@ interface State {
   topics: Set<string>;
   statuses: Set<string>;
   listCounts: Set<string>; // "1".."6" and "7+" — how many built-in sets a problem appears in
+  companies: Set<string>; // filter by companies that have asked the problem
   priorityOnly: boolean;
   // set selection (built-in list keys and `custom:<id>`)
   activeSets: string[];
@@ -27,8 +28,8 @@ interface State {
   loaded: boolean;
 
   setSearch: (v: string) => void;
-  toggleIn: (key: "difficulties" | "patterns" | "topics" | "statuses" | "listCounts", v: string) => void;
-  clearIn: (key: "difficulties" | "patterns" | "topics" | "statuses" | "listCounts") => void;
+  toggleIn: (key: "difficulties" | "patterns" | "topics" | "statuses" | "listCounts" | "companies", v: string) => void;
+  clearIn: (key: "difficulties" | "patterns" | "topics" | "statuses" | "listCounts" | "companies") => void;
   clearFilters: () => void;
   setPriorityOnly: (v: boolean) => void;
   toggleSet: (key: string) => void;
@@ -63,6 +64,7 @@ export const useStore = create<State>((set, get) => ({
   topics: new Set(),
   statuses: new Set(),
   listCounts: new Set(),
+  companies: new Set(),
   priorityOnly: false,
   activeSets: [],
   combine: "or",
@@ -90,6 +92,7 @@ export const useStore = create<State>((set, get) => ({
       topics: new Set(),
       statuses: new Set(),
       listCounts: new Set(),
+      companies: new Set(),
       priorityOnly: false,
     }),
   setPriorityOnly: (v) => set({ priorityOnly: v }),

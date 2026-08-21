@@ -19,6 +19,7 @@ export interface FilterInput {
   topics: Set<string>;
   statuses: Set<string>;
   listCounts: Set<string>;
+  companies: Set<string>;
   priorityOnly: boolean;
   activeSets: string[];
   combine: "or" | "and";
@@ -53,6 +54,14 @@ export function selectRows(
       const n = p.lists.length;
       const bucket = n >= 7 ? "7+" : String(n);
       if (!f.listCounts.has(bucket)) return false;
+    }
+    if (f.companies.size) {
+      // Match if the problem has been asked at ANY selected company (union).
+      let hit = false;
+      for (const c of p.companies) {
+        if (f.companies.has(c)) { hit = true; break; }
+      }
+      if (!hit) return false;
     }
     if (f.priorityOnly && !progress[p.slug]?.priority) return false;
     if (f.statuses.size) {
